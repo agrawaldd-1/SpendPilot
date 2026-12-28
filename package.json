@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "SpendPilot — From conversation to controlled spending. Business Expense Management SaaS with remote Claude MCP integration.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "install:all": "npm install && npm --prefix server install && npm --prefix client install",
     "dev:server": "npm --prefix server run dev",
