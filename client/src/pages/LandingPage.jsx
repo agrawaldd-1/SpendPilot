@@ -126,7 +126,8 @@ export function LandingPage() {
               <h3 className="font-semibold text-base mb-2">1. Natural-Language Entry</h3>
               <p className="text-sm text-[#64748B]">
                 Tell Claude about your AWS bill, travel receipt, or bulk team expenses. Claude
-                calls SpendPilot&apos;s authenticated MCP tools over HTTPS.
+                extracts structured fields externally and calls SpendPilot&apos;s authenticated MCP
+                tools over HTTPS (SpendPilot does not store binary receipt files).
               </p>
             </div>
             <div className="p-6 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
@@ -158,8 +159,8 @@ export function LandingPage() {
         <div className="text-center max-w-2xl mx-auto mb-12">
           <h2 className="text-2xl sm:text-3xl font-bold">Simple, Transparent Proposed Pricing</h2>
           <p className="mt-2 text-sm text-[#64748B]">
-            Zero AI inference costs for SpendPilot means predictable SaaS pricing for your finance
-            team.
+            Proposed commercial tiers only (no billing enforced in MVP). Zero AI inference costs
+            for SpendPilot means predictable SaaS pricing for startups, agencies, and finance teams.
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">

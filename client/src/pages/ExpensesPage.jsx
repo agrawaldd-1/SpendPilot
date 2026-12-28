@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Edit2, Plus, Search, Trash2 } from 'lucide-react';
+import { Edit2, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api } from '../api/client';
+import { api, getApiErrorMessage } from '../api/client';
 import {
   EXPENSE_CATEGORIES,
   formatCategory,
@@ -18,6 +18,7 @@ export function ExpensesPage() {
   const [totals, setTotals] = useState(null);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [lastRefreshed, setLastRefreshed] = useState(null);
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -43,8 +44,9 @@ export function ExpensesPage() {
       setExpenses(res.data.data.items);
       setTotals(res.data.data.totals);
       setPagination(res.data.data.pagination);
-    } catch {
-      toast.error('Failed to load expenses');
+      setLastRefreshed(new Date());
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to load expenses'));
     } finally {
       setLoading(false);
     }
@@ -76,19 +78,36 @@ export function ExpensesPage() {
           <h1 className="text-2xl font-bold text-[#0F172A]">Expenses</h1>
           <p className="text-sm text-[#64748B] mt-0.5">
             View, filter, and edit expenses created manually or via Claude MCP.
+            {lastRefreshed && (
+              <span className="ml-2 text-xs text-slate-400">
+                • Updated {lastRefreshed.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditingExpense(null);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#4F46E5] hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg"
-        >
-          <Plus className="w-4 h-4" />
-          Add Expense
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={fetchExpenses}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-white border border-[#E2E8F0] hover:bg-slate-50 text-[#0F172A] text-sm font-medium rounded-lg disabled:opacity-50"
+            aria-label="Refresh expenses"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingExpense(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#4F46E5] hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg"
+          >
+            <Plus className="w-4 h-4" />
+            Add Expense
+          </button>
+        </div>
       </div>
 
       {/* Totals Strip */}
@@ -237,6 +256,7 @@ export function ExpensesPage() {
                             }}
                             className="p-1.5 text-slate-500 hover:text-[#4F46E5] rounded-md hover:bg-indigo-50"
                             title="Edit pending expense"
+                            aria-label={`Edit ${exp.title}`}
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
@@ -245,6 +265,7 @@ export function ExpensesPage() {
                             onClick={() => setDeleteTarget(exp)}
                             className="p-1.5 text-slate-500 hover:text-[#DC2626] rounded-md hover:bg-red-50"
                             title="Delete pending expense"
+                            aria-label={`Delete ${exp.title}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

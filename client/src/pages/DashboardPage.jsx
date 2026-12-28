@@ -7,6 +7,7 @@ import {
   Clock,
   IndianRupee,
   Plus,
+  RefreshCw,
   Wallet,
 } from 'lucide-react';
 import {
@@ -22,7 +23,7 @@ import {
   YAxis,
 } from 'recharts';
 import { toast } from 'sonner';
-import { api } from '../api/client';
+import { api, getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { formatCategory, formatDate, formatINR } from '../utils/formatters';
 import {
@@ -38,16 +39,23 @@ export function DashboardPage() {
   const { isAdmin } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
 
-  const fetchSummary = useCallback(async () => {
+  const fetchSummary = useCallback(async ({ isRefresh = false } = {}) => {
+    if (isRefresh) setRefreshing(true);
+    setErrorMsg('');
     try {
       const res = await api.get('/dashboard/summary');
       setData(res.data.data);
-    } catch {
-      toast.error('Failed to load dashboard metrics');
+    } catch (err) {
+      const msg = getApiErrorMessage(err, 'Failed to load dashboard metrics');
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -64,6 +72,23 @@ export function DashboardPage() {
             <div key={i} className="h-28 bg-white rounded-xl border border-[#E2E8F0] animate-pulse" />
           ))}
         </div>
+      </div>
+    );
+  }
+
+  if (errorMsg && !data) {
+    return (
+      <div className="bg-white rounded-xl border border-[#E2E8F0] p-8 text-center max-w-md mx-auto mt-12">
+        <AlertTriangle className="w-8 h-8 text-[#D97706] mx-auto mb-3" />
+        <h2 className="text-base font-semibold text-[#0F172A]">Unable to Load Dashboard</h2>
+        <p className="text-sm text-[#64748B] mt-1 mb-4">{errorMsg}</p>
+        <button
+          type="button"
+          onClick={() => fetchSummary({ isRefresh: true })}
+          className="px-4 py-2 bg-[#4F46E5] hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -96,14 +121,35 @@ export function DashboardPage() {
               : 'Track your submitted expenses and approval status.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#4F46E5] hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          New Expense
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => fetchSummary({ isRefresh: true })}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-white border border-[#E2E8F0] hover:bg-slate-50 text-[#0F172A] text-sm font-medium rounded-lg disabled:opacity-50"
+            aria-label="Refresh dashboard"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+          {isAdmin && metrics.pendingCount > 0 && (
+            <Link
+              to="/approvals"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-sm font-semibold rounded-lg"
+            >
+              <Clock className="w-4 h-4 text-amber-600" />
+              Review {metrics.pendingCount} Pending
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#4F46E5] hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            New Expense
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}

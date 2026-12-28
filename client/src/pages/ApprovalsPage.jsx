@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, CheckCircle2, X } from 'lucide-react';
+import { Check, CheckCircle2, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { api } from '../api/client';
+import { api, getApiErrorMessage } from '../api/client';
 import { EXPENSE_CATEGORIES, formatCategory, formatDate, formatINR } from '../utils/formatters';
 import { ExpenseSourceBadge } from '../components/common/StatusBadge';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
@@ -32,8 +32,8 @@ export function ApprovalsPage() {
         (a, b) => new Date(b.reviewedAt || b.updatedAt) - new Date(a.reviewedAt || a.updatedAt)
       );
       setHistory(mergedHistory.slice(0, 10));
-    } catch {
-      toast.error('Failed to load approvals queue');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to load approvals queue'));
     } finally {
       setLoading(false);
     }
@@ -73,18 +73,31 @@ export function ApprovalsPage() {
           </p>
         </div>
 
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="px-3 py-2 text-sm border border-[#E2E8F0] rounded-lg bg-white"
-        >
-          <option value="">All Categories</option>
-          {EXPENSE_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {formatCategory(c)}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={fetchApprovals}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-[#E2E8F0] hover:bg-slate-50 text-[#0F172A] text-sm font-medium rounded-lg disabled:opacity-50"
+            aria-label="Refresh approval queue"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            aria-label="Filter approvals by category"
+            className="px-3 py-2 text-sm border border-[#E2E8F0] rounded-lg bg-white"
+          >
+            <option value="">All Categories</option>
+            {EXPENSE_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {formatCategory(c)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Pending Table */}
