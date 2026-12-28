@@ -3,18 +3,19 @@
 - [x] Original business application (SpendPilot — Business Expense Management SaaS)
 - [x] Zero AI SDKs, zero AI API keys, zero AI inference inside SpendPilot
 - [x] Official MCP SDK (`@modelcontextprotocol/sdk` v1.32.3) with Streamable HTTP at `/mcp`
-- [x] OAuth 2.1 (PKCE `S256`, DCR, RFC 9728, RFC 8414) + Personal MCP Tokens
+- [x] OAuth 2.1 (PKCE `S256` validated before code consumption, DCR, trusted CIMD, RFC 9728, RFC 8414, resource binding, refresh token rotation) + Personal MCP Tokens
 - [x] Shared business services for REST and MCP
 - [x] Role-based access control (`ADMIN` / `EMPLOYEE`) & workspace isolation
 - [x] Atomic `PENDING` edits, deletes, approvals, and rejections
-- [x] Duplicate expense detection & idempotency keys
+- [x] Duplicate expense detection & payload-verified idempotency keys
 - [x] Monthly category budgets with utilization, pending exposure & warnings
 - [x] CSV export with formula-injection protection
-- [x] Idempotent demo seeding (`SpendPilot Demo Company`) on MongoDB Atlas
-- [x] Automated backend tests (`4 files, 10 tests passed`)
+- [x] Production backend deployed on Render: `https://spendpilot-0o0b.onrender.com`
+- [x] Production frontend deployed on Vercel: `https://spend-pilot-indol.vercel.app`
+- [x] Remote MCP endpoint live: `https://spendpilot-0o0b.onrender.com/mcp`
+- [x] Automated backend tests (`5 test files, 13 tests passed`)
+- [x] Production dependency audits (`0` vulnerabilities in `server` `--omit=dev` and `client`)
 - [x] Frontend production build (`vite build` passed)
 - [x] Documentation suite (`README.md`, `docs/*`)
-- [ ] Deploy backend to Render/Railway (requires owner account)
-- [ ] Deploy frontend to Vercel (requires owner account)
-- [ ] Connect live Claude.ai custom connector and verify 3-expense demo
+- [ ] Owner confirmation of Render/Vercel auto-deploy for latest `main` commit & Claude.ai re-verification if prompted
 - [ ] Record 5-minute pitch video using `docs/PITCH_SCRIPT.md`
