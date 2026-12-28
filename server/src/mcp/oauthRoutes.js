@@ -1,4 +1,6 @@
 import express from 'express';
+import crypto from 'crypto';
+import net from 'net';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
@@ -11,6 +13,8 @@ import { signMcpOAuthJwt } from './auth.js';
 import { recordAuditEvent } from '../services/auditService.js';
 
 const router = express.Router();
+const CSRF_COOKIE_NAME = 'sp_oauth_csrf';
+const MAX_CIMD_BYTES = 32 * 1024;
 
 function escapeHtml(str = '') {
   return String(str)
@@ -25,9 +29,73 @@ function getBaseUrl(req) {
   if (env.PUBLIC_BASE_URL && !env.PUBLIC_BASE_URL.includes('localhost')) {
     return env.PUBLIC_BASE_URL.replace(/\/+$/, '');
   }
+  if (env.NODE_ENV === 'test') {
+    return env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+  }
   const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
   const host = req.headers['x-forwarded-host'] || req.get('host');
-  return host ? `${proto}://${host}` : env.PUBLIC_BASE_URL;
+  return host ? `${proto}://${host}` : env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+}
+
+function isValidRedirectUri(uri) {
+  try {
+    const parsed = new URL(uri);
+    if (parsed.hash) return false;
+    if (uri.includes('*')) return false;
+    if (parsed.protocol === 'https:') return true;
+    if (
+      parsed.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(parsed.hostname)
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function isValidResourceUri(resource, baseUrl) {
+  if (!resource) return true;
+  const normalized = String(resource).replace(/\/+$/, '');
+  return normalized === `${baseUrl}/mcp` || normalized === baseUrl;
+}
+
+function isTrustedCimdUrl(clientId) {
+  try {
+    const parsed = new URL(clientId);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    if (net.isIP(host) !== 0) return false;
+    if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+      return false;
+    }
+    const trustedHosts = env.MCP_TRUSTED_CIMD_HOSTS.split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean);
+    return trustedHosts.includes(host);
+  } catch {
+    return false;
+  }
+}
+
+function parseCookies(cookieHeader = '') {
+  const result = {};
+  for (const part of String(cookieHeader).split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      result[k] = decodeURIComponent(v);
+    }
+  }
+  return result;
+}
+
+function setNoStore(res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
 }
 
 // RFC 9728 Protected Resource Metadata
@@ -62,7 +130,7 @@ router.get('/.well-known/oauth-authorization-server', (req, res) => {
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
-    token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
+    token_endpoint_auth_methods_supported: ['none'],
     scopes_supported: ['mcp:tools'],
     client_id_metadata_document_supported: true,
   });
@@ -70,6 +138,7 @@ router.get('/.well-known/oauth-authorization-server', (req, res) => {
 
 // RFC 7591 Dynamic Client Registration
 router.post('/oauth/register', async (req, res) => {
+  setNoStore(res);
   try {
     const {
       client_name = 'Claude MCP Client',
@@ -78,23 +147,33 @@ router.post('/oauth/register', async (req, res) => {
       token_endpoint_auth_method = 'none',
     } = req.body || {};
 
-    if (!Array.isArray(redirect_uris) || redirect_uris.length === 0) {
+    if (token_endpoint_auth_method !== 'none') {
       return res.status(400).json({
         error: 'invalid_client_metadata',
-        error_description: 'redirect_uris must be a non-empty array',
+        error_description: 'Only public PKCE clients (token_endpoint_auth_method: none) are supported',
+      });
+    }
+
+    const allowedGrants = new Set(['authorization_code', 'refresh_token']);
+    if (!Array.isArray(grant_types) || !grant_types.every((g) => allowedGrants.has(g))) {
+      return res.status(400).json({
+        error: 'invalid_client_metadata',
+        error_description: 'Unsupported grant_types requested',
+      });
+    }
+
+    if (!Array.isArray(redirect_uris) || redirect_uris.length === 0 || redirect_uris.length > 10) {
+      return res.status(400).json({
+        error: 'invalid_client_metadata',
+        error_description: 'redirect_uris must be an array of 1 to 10 valid URIs',
       });
     }
 
     for (const uri of redirect_uris) {
-      try {
-        const parsed = new URL(uri);
-        if (!['https:', 'http:'].includes(parsed.protocol)) {
-          throw new Error('Invalid protocol');
-        }
-      } catch {
+      if (!isValidRedirectUri(uri)) {
         return res.status(400).json({
           error: 'invalid_redirect_uri',
-          error_description: `Invalid redirect_uri: ${uri}`,
+          error_description: `Invalid or insecure redirect_uri: ${uri}`,
         });
       }
     }
@@ -105,15 +184,15 @@ router.post('/oauth/register', async (req, res) => {
       clientName: String(client_name).slice(0, 120),
       redirectUris: redirect_uris,
       grantTypes: grant_types,
-      tokenEndpointAuthMethod: token_endpoint_auth_method,
+      tokenEndpointAuthMethod: 'none',
     });
 
     return res.status(201).json({
       client_id: clientId,
-      client_name,
+      client_name: String(client_name).slice(0, 120),
       redirect_uris,
       grant_types,
-      token_endpoint_auth_method,
+      token_endpoint_auth_method: 'none',
     });
   } catch (err) {
     console.error('OAuth DCR error:', err?.message || err);
@@ -123,17 +202,28 @@ router.post('/oauth/register', async (req, res) => {
 
 async function resolveOAuthClient(clientId, redirectUri) {
   let client = await McpOAuthClient.findOne({ clientId }).lean();
-  if (!client && clientId.startsWith('https://')) {
+  if (!client && isTrustedCimdUrl(clientId)) {
     try {
-      const resp = await fetch(clientId, { signal: AbortSignal.timeout(5000) });
+      const resp = await fetch(clientId, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(4000),
+        headers: { Accept: 'application/json' },
+      });
       if (resp.ok) {
-        const meta = await resp.json();
-        if (meta?.client_id === clientId && Array.isArray(meta?.redirect_uris)) {
-          client = {
-            clientId,
-            clientName: meta.client_name || 'Claude Client',
-            redirectUris: meta.redirect_uris,
-          };
+        const text = await resp.text();
+        if (Buffer.byteLength(text, 'utf8') <= MAX_CIMD_BYTES) {
+          const meta = JSON.parse(text);
+          if (
+            meta?.client_id === clientId &&
+            Array.isArray(meta?.redirect_uris) &&
+            meta.redirect_uris.every(isValidRedirectUri)
+          ) {
+            client = {
+              clientId,
+              clientName: String(meta.client_name || 'Claude Client').slice(0, 120),
+              redirectUris: meta.redirect_uris,
+            };
+          }
         }
       }
     } catch {
@@ -154,6 +244,7 @@ function renderAuthorizeHtml({
   codeChallengeMethod,
   resource,
   scope,
+  csrfToken,
   error = '',
 }) {
   return `<!doctype html>
@@ -184,6 +275,7 @@ function renderAuthorizeHtml({
     <p>Sign in with your SpendPilot account to authorize <strong>${escapeHtml(clientName)}</strong> to create and view expenses in your workspace.</p>
     ${error ? `<div class="error">${escapeHtml(error)}</div>` : ''}
     <form method="POST" action="/oauth/authorize">
+      <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}" />
       <input type="hidden" name="client_id" value="${escapeHtml(clientId)}" />
       <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}" />
       <input type="hidden" name="state" value="${escapeHtml(state || '')}" />
@@ -203,7 +295,20 @@ function renderAuthorizeHtml({
 </html>`;
 }
 
+function issueCsrfCookie(res) {
+  const csrfToken = crypto.randomBytes(24).toString('hex');
+  res.cookie(CSRF_COOKIE_NAME, csrfToken, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: env.NODE_ENV === 'production',
+    path: '/oauth/authorize',
+    maxAge: 10 * 60 * 1000,
+  });
+  return csrfToken;
+}
+
 router.get('/oauth/authorize', async (req, res) => {
+  setNoStore(res);
   const {
     client_id,
     redirect_uri,
@@ -221,12 +326,17 @@ router.get('/oauth/authorize', async (req, res) => {
   if (code_challenge_method !== 'S256') {
     return res.status(400).send('Only S256 PKCE code_challenge_method is supported.');
   }
+  const baseUrl = getBaseUrl(req);
+  if (!isValidResourceUri(resource, baseUrl)) {
+    return res.status(400).send('Invalid OAuth resource indicator.');
+  }
 
   const client = await resolveOAuthClient(String(client_id), String(redirect_uri));
   if (!client) {
-    return res.status(400).send('Unknown client_id or unregistered redirect_uri.');
+    return res.status(400).send('Unknown or untrusted client_id or unregistered redirect_uri.');
   }
 
+  const csrfToken = issueCsrfCookie(res);
   return res.status(200).send(
     renderAuthorizeHtml({
       clientName: client.clientName || 'Claude',
@@ -237,12 +347,15 @@ router.get('/oauth/authorize', async (req, res) => {
       codeChallengeMethod: String(code_challenge_method),
       resource: resource ? String(resource) : '',
       scope: String(scope),
+      csrfToken,
     })
   );
 });
 
 router.post('/oauth/authorize', express.urlencoded({ extended: false }), async (req, res) => {
+  setNoStore(res);
   const {
+    _csrf,
     client_id,
     redirect_uri,
     state,
@@ -253,6 +366,23 @@ router.post('/oauth/authorize', express.urlencoded({ extended: false }), async (
     email,
     password,
   } = req.body || {};
+
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieCsrf = cookies[CSRF_COOKIE_NAME];
+  const csrfMatch =
+    cookieCsrf &&
+    _csrf &&
+    Buffer.byteLength(cookieCsrf) === Buffer.byteLength(String(_csrf)) &&
+    crypto.timingSafeEqual(Buffer.from(cookieCsrf), Buffer.from(String(_csrf)));
+
+  if (!csrfMatch) {
+    return res.status(403).send('Invalid or missing CSRF token. Please reload the authorization page.');
+  }
+
+  const baseUrl = getBaseUrl(req);
+  if (!isValidResourceUri(resource, baseUrl)) {
+    return res.status(400).send('Invalid OAuth resource indicator.');
+  }
 
   const client = await resolveOAuthClient(String(client_id || ''), String(redirect_uri || ''));
   if (!client || !code_challenge || code_challenge_method !== 'S256') {
@@ -265,6 +395,7 @@ router.post('/oauth/authorize', express.urlencoded({ extended: false }), async (
   const passwordValid = user ? await bcrypt.compare(String(password || ''), user.passwordHash) : false;
 
   if (!user || !passwordValid) {
+    const newCsrf = issueCsrfCookie(res);
     return res.status(401).send(
       renderAuthorizeHtml({
         clientName: client.clientName || 'Claude',
@@ -275,12 +406,14 @@ router.post('/oauth/authorize', express.urlencoded({ extended: false }), async (
         codeChallengeMethod: code_challenge_method,
         resource,
         scope,
+        csrfToken: newCsrf,
         error: 'Invalid email or password.',
       })
     );
   }
 
   if (!user.isActive) {
+    const newCsrf = issueCsrfCookie(res);
     return res.status(403).send(
       renderAuthorizeHtml({
         clientName: client.clientName || 'Claude',
@@ -291,6 +424,7 @@ router.post('/oauth/authorize', express.urlencoded({ extended: false }), async (
         codeChallengeMethod: code_challenge_method,
         resource,
         scope,
+        csrfToken: newCsrf,
         error: 'Your account is deactivated.',
       })
     );
@@ -310,8 +444,8 @@ router.post('/oauth/authorize', express.urlencoded({ extended: false }), async (
     redirectUri: redirect_uri,
     codeChallenge: code_challenge,
     codeChallengeMethod: 'S256',
-    resource: resource || null,
-    scope,
+    resource: resource || `${baseUrl}/mcp`,
+    scope: 'mcp:tools',
     expiresAt: new Date(Date.now() + 5 * 60 * 1000),
   });
 
@@ -331,8 +465,26 @@ router.post('/oauth/authorize', express.urlencoded({ extended: false }), async (
 });
 
 router.post('/oauth/token', express.urlencoded({ extended: false }), async (req, res) => {
+  setNoStore(res);
   try {
-    const { grant_type, code, redirect_uri, client_id, code_verifier, refresh_token } = req.body || {};
+    const {
+      grant_type,
+      code,
+      redirect_uri,
+      client_id,
+      code_verifier,
+      refresh_token,
+      client_secret,
+    } = req.body || {};
+
+    if (client_secret) {
+      return res.status(400).json({
+        error: 'invalid_client',
+        error_description: 'Confidential client authentication is not supported',
+      });
+    }
+
+    const baseUrl = getBaseUrl(req);
 
     if (grant_type === 'authorization_code') {
       if (!code || !redirect_uri || !client_id || !code_verifier) {
@@ -348,19 +500,26 @@ router.post('/oauth/token', express.urlencoded({ extended: false }), async (req,
           expiresAt: { $gt: new Date() },
         },
         { $set: { usedAt: new Date() } },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (!codeDoc) {
-        return res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid or expired code' });
+        return res.status(400).json({
+          error: 'invalid_grant',
+          error_description: 'Invalid, replayed, or expired authorization code',
+        });
       }
 
       if (!verifyPkceS256(code_verifier, codeDoc.codeChallenge)) {
-        return res.status(400).json({ error: 'invalid_grant', error_description: 'PKCE verification failed' });
+        return res.status(400).json({
+          error: 'invalid_grant',
+          error_description: 'PKCE verification failed',
+        });
       }
 
       const user = await User.findById(codeDoc.userId).lean();
-      if (!user || !user.isActive) {
+      const workspace = user ? await Workspace.findById(user.workspaceId).lean() : null;
+      if (!user || !user.isActive || !workspace || !workspace.isActive) {
         return res.status(403).json({ error: 'access_denied' });
       }
 
@@ -368,7 +527,8 @@ router.post('/oauth/token', express.urlencoded({ extended: false }), async (req,
         user,
         clientId: client_id,
         scope: codeDoc.scope,
-        resource: codeDoc.resource,
+        resource: `${baseUrl}/mcp`,
+        issuer: baseUrl,
       });
 
       const rawRefresh = generateOpaqueToken('sp_ref', 32);
@@ -394,38 +554,70 @@ router.post('/oauth/token', express.urlencoded({ extended: false }), async (req,
     }
 
     if (grant_type === 'refresh_token') {
-      if (!refresh_token) {
-        return res.status(400).json({ error: 'invalid_request' });
+      if (!refresh_token || !client_id) {
+        return res.status(400).json({
+          error: 'invalid_request',
+          error_description: 'refresh_token and client_id are required',
+        });
       }
-      const tokenDoc = await McpToken.findOne({
-        tokenHash: sha256(refresh_token),
-        type: 'OAUTH_REFRESH',
-        revokedAt: null,
-        expiresAt: { $gt: new Date() },
-      });
+
+      const tokenHash = sha256(refresh_token);
+      const tokenDoc = await McpToken.findOneAndUpdate(
+        {
+          tokenHash,
+          type: 'OAUTH_REFRESH',
+          clientId: client_id,
+          revokedAt: null,
+          expiresAt: { $gt: new Date() },
+        },
+        { $set: { revokedAt: new Date(), lastUsedAt: new Date() } },
+        { returnDocument: 'after' }
+      );
 
       if (!tokenDoc) {
+        // Check if this was a replay of an already-revoked refresh token
+        const replayed = await McpToken.findOne({ tokenHash, type: 'OAUTH_REFRESH' }).lean();
+        if (replayed && replayed.revokedAt) {
+          await McpToken.updateMany(
+            { userId: replayed.userId, clientId: replayed.clientId, type: 'OAUTH_REFRESH', revokedAt: null },
+            { $set: { revokedAt: new Date() } }
+          );
+        }
         return res.status(400).json({ error: 'invalid_grant' });
       }
 
       const user = await User.findById(tokenDoc.userId).lean();
-      if (!user || !user.isActive) {
+      const workspace = user ? await Workspace.findById(user.workspaceId).lean() : null;
+      if (!user || !user.isActive || !workspace || !workspace.isActive) {
         return res.status(403).json({ error: 'access_denied' });
       }
-
-      tokenDoc.lastUsedAt = new Date();
-      await tokenDoc.save();
 
       const accessToken = signMcpOAuthJwt({
         user,
         clientId: tokenDoc.clientId,
         scope: tokenDoc.scope,
+        resource: `${baseUrl}/mcp`,
+        issuer: baseUrl,
+      });
+
+      const nextRefresh = generateOpaqueToken('sp_ref', 32);
+      await McpToken.create({
+        tokenHash: sha256(nextRefresh),
+        tokenPrefix: nextRefresh.slice(0, 12),
+        name: 'Claude OAuth Session',
+        type: 'OAUTH_REFRESH',
+        userId: user._id,
+        workspaceId: user.workspaceId,
+        clientId: tokenDoc.clientId,
+        scope: tokenDoc.scope,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       });
 
       return res.json({
         access_token: accessToken,
         token_type: 'Bearer',
         expires_in: 3600,
+        refresh_token: nextRefresh,
         scope: tokenDoc.scope,
       });
     }

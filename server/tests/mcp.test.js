@@ -79,13 +79,28 @@ describe('MCP Protocol, OAuth 2.1, & End-to-End Demo Workflow', () => {
 
     const codeVerifier = crypto.randomBytes(32).toString('base64url');
     const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+    const redirectUri = 'https://claude.ai/api/mcp/auth_callback';
 
-    const authSubmit = await request(app)
+    const agent = request.agent(app);
+    const authPage = await agent.get('/oauth/authorize').query({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      state: 'xyz123',
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+    });
+    expect(authPage.status).toBe(200);
+    const csrfMatch = authPage.text.match(/name="_csrf" value="([^"]+)"/);
+    expect(csrfMatch).toBeTruthy();
+
+    const authSubmit = await agent
       .post('/oauth/authorize')
       .type('form')
       .send({
+        _csrf: csrfMatch[1],
         client_id: clientId,
-        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        redirect_uri: redirectUri,
         state: 'xyz123',
         code_challenge: codeChallenge,
         code_challenge_method: 'S256',

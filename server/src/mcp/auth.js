@@ -5,7 +5,10 @@ import { Workspace } from '../models/Workspace.js';
 import { McpToken } from '../models/McpToken.js';
 import { sha256 } from '../utils/crypto.js';
 
-export function signMcpOAuthJwt({ user, clientId, scope = 'mcp:tools', resource }) {
+export function signMcpOAuthJwt({ user, clientId, scope = 'mcp:tools', resource, issuer }) {
+  const effectiveIssuer = (issuer || env.PUBLIC_BASE_URL).replace(/\/+$/, '');
+  const effectiveAudience = resource || `${effectiveIssuer}/mcp`;
+
   return jwt.sign(
     {
       sub: user._id.toString(),
@@ -17,19 +20,21 @@ export function signMcpOAuthJwt({ user, clientId, scope = 'mcp:tools', resource 
     },
     env.JWT_SECRET,
     {
+      algorithm: 'HS256',
       expiresIn: '1h',
-      issuer: env.PUBLIC_BASE_URL,
-      audience: resource || `${env.PUBLIC_BASE_URL}/mcp`,
+      issuer: effectiveIssuer,
+      audience: effectiveAudience,
     }
   );
 }
 
 function sendMcpUnauthorized(res, message = 'Authentication required for SpendPilot MCP') {
-  const resourceMetadataUrl = `${env.PUBLIC_BASE_URL}/.well-known/oauth-protected-resource`;
+  const resourceMetadataUrl = `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/.well-known/oauth-protected-resource`;
   res.setHeader(
     'WWW-Authenticate',
     `Bearer realm="spendpilot-mcp", resource_metadata="${resourceMetadataUrl}", scope="mcp:tools"`
   );
+  res.setHeader('Cache-Control', 'no-store');
   return res.status(401).json({
     jsonrpc: '2.0',
     error: {
@@ -72,15 +77,28 @@ export async function authenticateMcpRequest(req, res, next) {
       await tokenDoc.save();
       userId = tokenDoc.userId.toString();
     } else {
+      const baseUrl = env.PUBLIC_BASE_URL.replace(/\/+$/, '');
       let decoded;
       try {
-        decoded = jwt.verify(token, env.JWT_SECRET);
+        decoded = jwt.verify(token, env.JWT_SECRET, {
+          algorithms: ['HS256'],
+          issuer: baseUrl,
+          audience: `${baseUrl}/mcp`,
+        });
       } catch {
-        return sendMcpUnauthorized(res, 'Invalid or expired OAuth access token');
+        return sendMcpUnauthorized(res, 'Invalid, expired, or wrong-audience OAuth access token');
       }
 
       if (!decoded?.sub || decoded?.tokenType !== 'mcp_oauth') {
         return sendMcpUnauthorized(res, 'Invalid MCP token type');
+      }
+      const scopes = String(decoded.scope || '').split(/\s+/);
+      if (!scopes.includes('mcp:tools')) {
+        return res.status(403).json({
+          jsonrpc: '2.0',
+          error: { code: -32003, message: 'Insufficient MCP token scope' },
+          id: null,
+        });
       }
       userId = decoded.sub;
     }
