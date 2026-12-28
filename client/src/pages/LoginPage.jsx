@@ -14,13 +14,8 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm();
-
-  const demoAdminEmail = import.meta.env.VITE_DEMO_ADMIN_EMAIL;
-  const demoAdminPassword = import.meta.env.VITE_DEMO_ADMIN_PASSWORD;
-  const hasConfiguredDemo = Boolean(demoAdminEmail && demoAdminPassword);
 
   const onSubmit = async (values) => {
     setSubmitting(true);
@@ -99,31 +94,13 @@ export function LoginPage() {
           </button>
         </form>
 
-        {hasConfiguredDemo ? (
-          <div className="mt-6 pt-5 border-t border-[#E2E8F0]">
-            <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wider mb-2.5">
-              Demo Workspace Quick Fill
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setValue('email', demoAdminEmail);
-                setValue('password', demoAdminPassword);
-              }}
-              className="w-full px-3 py-2 text-xs font-medium rounded-lg border border-[#E2E8F0] hover:bg-slate-50 text-[#0F172A]"
-            >
-              Fill Configured Reviewer Admin
-            </button>
-          </div>
-        ) : (
-          <div className="mt-6 pt-5 border-t border-[#E2E8F0] text-xs text-[#64748B]">
-            Assignment reviewers: use the credentials provided in your submission notes, or{' '}
-            <Link to="/register" className="text-[#4F46E5] font-medium hover:underline">
-              create a new workspace
-            </Link>
-            .
-          </div>
-        )}
+        <div className="mt-6 pt-5 border-t border-[#E2E8F0] text-xs text-[#64748B]">
+          Assignment reviewers: use the credentials provided privately in your submission notes, or{' '}
+          <Link to="/register" className="text-[#4F46E5] font-medium hover:underline">
+            create a new workspace
+          </Link>
+          .
+        </div>
 
         <p className="mt-4 text-center text-sm text-[#64748B]">
           New to SpendPilot?{' '}
