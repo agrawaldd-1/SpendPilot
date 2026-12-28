@@ -17,10 +17,13 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   MCP_SERVER_NAME: z.string().default('spendpilot'),
   MCP_SERVER_VERSION: z.string().default('1.0.0'),
-  DEMO_ADMIN_EMAIL: z.string().email().default('admin@spendpilot.demo'),
-  DEMO_ADMIN_PASSWORD: z.string().min(6).default('DemoAdmin@123'),
-  DEMO_EMPLOYEE_EMAIL: z.string().email().default('employee@spendpilot.demo'),
-  DEMO_EMPLOYEE_PASSWORD: z.string().min(6).default('DemoEmployee@123'),
+  MCP_TRUSTED_CIMD_HOSTS: z
+    .string()
+    .default('claude.ai,www.claude.ai,claude.com,anthropic.com'),
+  DEMO_ADMIN_EMAIL: z.string().email().optional(),
+  DEMO_ADMIN_PASSWORD: z.string().min(8).optional(),
+  DEMO_EMPLOYEE_EMAIL: z.string().email().optional(),
+  DEMO_EMPLOYEE_PASSWORD: z.string().min(8).optional(),
 });
 
 const parsed = envSchema.safeParse({

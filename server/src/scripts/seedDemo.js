@@ -9,6 +9,16 @@ import { AuditLog } from '../models/AuditLog.js';
 import { EXPENSE_SOURCE, EXPENSE_STATUS, ROLES, SUPPORTED_CURRENCY } from '../utils/constants.js';
 
 async function seedDemo() {
+  if (
+    !env.DEMO_ADMIN_EMAIL ||
+    !env.DEMO_ADMIN_PASSWORD ||
+    !env.DEMO_EMPLOYEE_EMAIL ||
+    !env.DEMO_EMPLOYEE_PASSWORD
+  ) {
+    throw new Error(
+      'DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD, DEMO_EMPLOYEE_EMAIL, and DEMO_EMPLOYEE_PASSWORD must be configured in environment variables before running seedDemo.'
+    );
+  }
   await connectDB();
   console.log('Connected to MongoDB for demo seeding...');
 
