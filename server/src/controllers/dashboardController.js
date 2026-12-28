@@ -19,7 +19,7 @@ export async function summary(req, res, next) {
 
 export async function spendingReport(req, res, next) {
   try {
-    const data = await getSpendingReport(req.user, req.query);
+    const data = await getSpendingReport(req.user, req.validatedQuery || req.query);
     return sendSuccess(res, {
       message: 'Spending report retrieved successfully',
       data,
@@ -31,7 +31,7 @@ export async function spendingReport(req, res, next) {
 
 export async function exportCsv(req, res, next) {
   try {
-    const csv = await exportExpensesCsv(req.user, req.query);
+    const csv = await exportExpensesCsv(req.user, req.validatedQuery || req.query);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="spendpilot-expenses.csv"');
     return res.status(200).send(csv);

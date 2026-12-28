@@ -73,6 +73,26 @@ export async function createExpense(actor, payload, { source = EXPENSE_SOURCE.MA
       .populate('createdBy', 'name email')
       .lean();
     if (existingByKey) {
+      const ownerId =
+        existingByKey.createdBy?._id?.toString() || existingByKey.createdBy?.toString();
+      if (ownerId !== actor.id) {
+        throw new ConflictError(
+          'Idempotency key is already in use by another user',
+          'IDEMPOTENCY_CONFLICT'
+        );
+      }
+      const samePayload =
+        existingByKey.title === payload.title.trim() &&
+        existingByKey.merchant === payload.merchant.trim() &&
+        existingByKey.amountMinor === payload.amountMinor &&
+        existingByKey.category === payload.category;
+
+      if (!samePayload) {
+        throw new ConflictError(
+          'Idempotency key cannot be reused with a different expense payload',
+          'IDEMPOTENCY_PAYLOAD_MISMATCH'
+        );
+      }
       return {
         expense: formatExpense(existingByKey),
         idempotentReplay: true,
@@ -84,14 +104,18 @@ export async function createExpense(actor, payload, { source = EXPENSE_SOURCE.MA
   if (!payload.confirmDuplicate) {
     const { start, end } = getDayBounds(parsedDate);
     const escapedMerchant = payload.merchant.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const duplicate = await Expense.findOne({
+    const dupFilter = {
       workspaceId,
       deletedAt: null,
       amountMinor: payload.amountMinor,
       currency: payload.currency || SUPPORTED_CURRENCY,
       merchant: new RegExp(`^${escapedMerchant}$`, 'i'),
       expenseDate: { $gte: start, $lte: end },
-    }).lean();
+    };
+    if (actor.role === ROLES.EMPLOYEE) {
+      dupFilter.createdBy = actor.id;
+    }
+    const duplicate = await Expense.findOne(dupFilter).lean();
 
     if (duplicate) {
       throw new ConflictError(
@@ -386,7 +410,7 @@ export async function updateExpense(actor, expenseId, updates, { source = 'REST'
   const updated = await Expense.findOneAndUpdate(
     query,
     { $set: allowedUpdates },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   )
     .populate('createdBy', 'name email')
     .populate('reviewedBy', 'name email')
@@ -445,7 +469,7 @@ export async function deleteExpense(actor, expenseId, { source = 'REST' } = {}) 
   const deleted = await Expense.findOneAndUpdate(
     query,
     { $set: { deletedAt: new Date() } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
 
   if (!deleted) {
@@ -505,7 +529,7 @@ export async function approveExpense(actor, expenseId) {
         rejectionReason: null,
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   )
     .populate('createdBy', 'name email')
     .populate('reviewedBy', 'name email')
@@ -569,7 +593,7 @@ export async function rejectExpense(actor, expenseId, reason) {
         rejectionReason: reason.trim(),
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   )
     .populate('createdBy', 'name email')
     .populate('reviewedBy', 'name email')

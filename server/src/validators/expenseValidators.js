@@ -71,6 +71,21 @@ export const rejectExpenseSchema = z.object({
   reason: z.string().trim().min(3, 'Rejection reason must be at least 3 characters').max(500),
 });
 
+const optionalDateSchema = z
+  .string()
+  .optional()
+  .refine((val) => !val || !Number.isNaN(Date.parse(val)), {
+    message: 'Invalid date format; expected YYYY-MM-DD',
+  });
+
+export const reportQuerySchema = z.object({
+  startDate: optionalDateSchema,
+  endDate: optionalDateSchema,
+  status: z.enum(Object.values(EXPENSE_STATUS)).optional(),
+  category: z.enum(EXPENSE_CATEGORIES).optional(),
+  createdBy: z.string().trim().optional(),
+});
+
 export const listExpensesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -79,8 +94,8 @@ export const listExpensesQuerySchema = z.object({
   status: z.enum(Object.values(EXPENSE_STATUS)).optional(),
   source: z.enum(Object.values(EXPENSE_SOURCE)).optional(),
   createdBy: z.string().trim().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
+  startDate: optionalDateSchema,
+  endDate: optionalDateSchema,
   sortBy: z.enum(['expenseDate', 'amountMinor', 'createdAt']).default('expenseDate'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });

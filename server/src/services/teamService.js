@@ -113,7 +113,7 @@ export async function updateEmployeeStatus(actor, targetUserId, isActive) {
   const user = await User.findOneAndUpdate(
     { _id: targetUserId, workspaceId: actor.workspaceId },
     { $set: { isActive } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
 
   if (!user) {

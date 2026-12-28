@@ -71,7 +71,7 @@ export async function updateBudget(actor, budgetId, { limitMinor }) {
   const updated = await Budget.findOneAndUpdate(
     { _id: budgetId, workspaceId: actor.workspaceId },
     { $set: { limitMinor } },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
 
   if (!updated) {
