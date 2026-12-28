@@ -13,7 +13,12 @@ export function signAuthJwt(user) {
       tokenType: 'session',
     },
     env.JWT_SECRET,
-    { expiresIn: env.JWT_EXPIRES_IN }
+    {
+      algorithm: 'HS256',
+      expiresIn: env.JWT_EXPIRES_IN,
+      issuer: env.PUBLIC_BASE_URL,
+      audience: 'spendpilot-web',
+    }
   );
 }
 
@@ -31,7 +36,11 @@ export async function authenticate(req, _res, next) {
 
     let decoded;
     try {
-      decoded = jwt.verify(token, env.JWT_SECRET);
+      decoded = jwt.verify(token, env.JWT_SECRET, {
+        algorithms: ['HS256'],
+        issuer: env.PUBLIC_BASE_URL,
+        audience: 'spendpilot-web',
+      });
     } catch {
       throw new UnauthorizedError('Invalid or expired session token', 'INVALID_TOKEN');
     }

@@ -7,25 +7,33 @@ import { generateOpaqueToken, sha256 } from '../utils/crypto.js';
 import { AppError, NotFoundError } from '../utils/errors.js';
 import { recordAuditEvent } from '../services/auditService.js';
 
+import { ROLES } from '../utils/constants.js';
+
 const createTokenSchema = z.object({
   name: z.string().trim().min(2).max(80).default('Claude / MCP Inspector Token'),
+  expiresInDays: z.coerce.number().int().min(1).max(365).default(90),
 });
 
 export async function getIntegrationStatus(req, res, next) {
   try {
+    const isAdmin = req.user.role === ROLES.ADMIN;
+    const activityFilter = {
+      workspaceId: req.user.workspaceId,
+      source: { $in: ['MCP', 'OAUTH'] },
+      ...(isAdmin ? {} : { actorId: req.user.id }),
+    };
+
     const [tokens, mcpActivity] = await Promise.all([
       McpToken.find({
         workspaceId: req.user.workspaceId,
         userId: req.user.id,
         revokedAt: null,
+        $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
       })
         .sort({ createdAt: -1 })
         .select('name tokenPrefix type lastUsedAt createdAt expiresAt')
         .lean(),
-      AuditLog.find({
-        workspaceId: req.user.workspaceId,
-        source: { $in: ['MCP', 'OAUTH'] },
-      })
+      AuditLog.find(activityFilter)
         .sort({ createdAt: -1 })
         .limit(15)
         .populate('actorId', 'name email role')
@@ -85,6 +93,7 @@ export async function createPersonalToken(req, res, next) {
     }
 
     const rawToken = generateOpaqueToken('sp_mcp', 24);
+    const expiresAt = new Date(Date.now() + parsed.data.expiresInDays * 24 * 60 * 60 * 1000);
     const tokenDoc = await McpToken.create({
       tokenHash: sha256(rawToken),
       tokenPrefix: rawToken.slice(0, 14),
@@ -92,6 +101,7 @@ export async function createPersonalToken(req, res, next) {
       type: 'PERSONAL_TOKEN',
       userId: req.user.id,
       workspaceId: req.user.workspaceId,
+      expiresAt,
     });
 
     await recordAuditEvent({
@@ -104,6 +114,7 @@ export async function createPersonalToken(req, res, next) {
       metadata: { name: tokenDoc.name, tokenPrefix: tokenDoc.tokenPrefix },
     });
 
+    res.setHeader('Cache-Control', 'no-store');
     return sendSuccess(res, {
       statusCode: 201,
       message: 'Personal MCP token created. Copy it now; it will not be shown again.',
@@ -112,6 +123,7 @@ export async function createPersonalToken(req, res, next) {
         name: tokenDoc.name,
         tokenPrefix: tokenDoc.tokenPrefix,
         token: rawToken,
+        expiresAt: tokenDoc.expiresAt,
         createdAt: tokenDoc.createdAt,
       },
     });
@@ -130,7 +142,7 @@ export async function revokeToken(req, res, next) {
         revokedAt: null,
       },
       { $set: { revokedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
 
     if (!updated) {
