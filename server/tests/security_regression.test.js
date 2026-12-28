@@ -104,7 +104,7 @@ describe('Security Hardening & Mandatory Acceptance Regression', () => {
     });
     const code = new URL(authResp.headers.location).searchParams.get('code');
 
-    // Wrong PKCE verifier
+    // Wrong PKCE verifier must NOT consume the authorization code
     const badPkce = await request(app).post('/oauth/token').type('form').send({
       grant_type: 'authorization_code',
       code,
@@ -114,7 +114,30 @@ describe('Security Hardening & Mandatory Acceptance Regression', () => {
     });
     expect(badPkce.status).toBe(400);
 
-    // Code replay (code was already consumed atomically)
+    // Invalid resource during token exchange must fail without consuming the code
+    const badTokenRes = await request(app).post('/oauth/token').type('form').send({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+      client_id: clientId,
+      code_verifier: verifier,
+      resource: 'https://evil-resource.example/mcp',
+    });
+    expect(badTokenRes.status).toBe(400);
+
+    // Valid PKCE verifier after failed attempt still succeeds once
+    const goodToken = await request(app).post('/oauth/token').type('form').send({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+      client_id: clientId,
+      code_verifier: verifier,
+    });
+    expect(goodToken.status).toBe(200);
+    expect(goodToken.body.access_token).toBeTruthy();
+    const refreshTok = goodToken.body.refresh_token;
+
+    // Code replay after valid consumption must be rejected
     const replay = await request(app).post('/oauth/token').type('form').send({
       grant_type: 'authorization_code',
       code,
@@ -123,6 +146,23 @@ describe('Security Hardening & Mandatory Acceptance Regression', () => {
       code_verifier: verifier,
     });
     expect(replay.status).toBe(400);
+
+    // Invalid resource on refresh_token must be rejected
+    const badRefResource = await request(app).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: refreshTok,
+      client_id: clientId,
+      resource: 'https://evil-resource.example/mcp',
+    });
+    expect(badRefResource.status).toBe(400);
+
+    // Wrong client_id on refresh_token must be rejected
+    const wrongRefClient = await request(app).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: refreshTok,
+      client_id: 'sp_client_wrong',
+    });
+    expect(wrongRefClient.status).toBe(400);
 
     // 6. Wrong JWT audience on /mcp
     const wrongAudToken = jwt.sign(
@@ -184,6 +224,22 @@ describe('Security Hardening & Mandatory Acceptance Regression', () => {
         idempotencyKey: 'shared-key-1234',
       });
     expect(mismatch.status).toBe(409);
+
+    // Same user, different expenseDate with same idempotencyKey -> 409 IDEMPOTENCY_PAYLOAD_MISMATCH
+    const dateMismatch = await request(app)
+      .post('/api/expenses')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: '=CMD|calc',
+        merchant: 'Vendor A',
+        amountMinor: 10000,
+        category: 'OTHER',
+        expenseDate: '2026-12-27',
+        paymentMethod: 'CARD',
+        idempotencyKey: 'shared-key-1234',
+      });
+    expect(dateMismatch.status).toBe(409);
+    expect(dateMismatch.body.code).toBe('IDEMPOTENCY_PAYLOAD_MISMATCH');
 
     // Different user, same key -> 409 IDEMPOTENCY_CONFLICT
     const crossUser = await request(app)
