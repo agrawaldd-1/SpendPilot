@@ -1,0 +1,14 @@
+{
+  "name": "spendpilot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SpendPilot — From conversation to controlled spending. Business Expense Management SaaS with remote Claude MCP integration.",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "test:server": "npm --prefix server test",
+    "seed": "npm --prefix server run seed"
+  }
+}
