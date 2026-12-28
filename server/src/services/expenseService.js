@@ -81,11 +81,18 @@ export async function createExpense(actor, payload, { source = EXPENSE_SOURCE.MA
           'IDEMPOTENCY_CONFLICT'
         );
       }
+      const expectedDate = new Date(payload.expenseDate).toISOString().slice(0, 10);
+      const existingDate = new Date(existingByKey.expenseDate).toISOString().slice(0, 10);
       const samePayload =
         existingByKey.title === payload.title.trim() &&
         existingByKey.merchant === payload.merchant.trim() &&
         existingByKey.amountMinor === payload.amountMinor &&
-        existingByKey.category === payload.category;
+        existingByKey.currency === (payload.currency || SUPPORTED_CURRENCY) &&
+        existingByKey.category === payload.category &&
+        existingByKey.paymentMethod === (payload.paymentMethod || 'CARD') &&
+        (existingByKey.description || '') === (payload.description?.trim() || '') &&
+        existingDate === expectedDate &&
+        (existingByKey.receiptUrl || null) === (payload.receiptUrl || null);
 
       if (!samePayload) {
         throw new ConflictError(
