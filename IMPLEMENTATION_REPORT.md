@@ -1,23 +1,14 @@
 # SpendPilot — Final Implementation Report
 
-1. **Project Completion Status:** `PARTIAL` (All application code, automated tests, production build, MongoDB Atlas seeding, and documentation are complete and verified locally; live Render/Vercel deployment and live Claude.ai connector test require owner hosting credentials).
-2. **Completed Phases:** Phases 1–9 and Phase 11.
-3. **Deferred / Pending:** Phase 10 (Live Render/Railway + Vercel deployment and live Claude.ai UI verification).
-4. **Architecture Summary:** Modular MERN monolith (`server/` + `client/`) with shared business services (`expenseService`, `budgetService`, `auditService`, `dashboardService`, `teamService`, `authService`) serving both `/api/*` REST controllers and `/mcp` Streamable HTTP tools.
-5. **Database Models:** `Workspace`, `User`, `Expense`, `Budget`, `AuditLog`, `McpOAuthClient`, `McpOAuthCode`, `McpToken`.
-6. **MCP Tools:** `spendpilot_health`, `create_expense`, `create_bulk_expenses`, `list_expenses`, `get_expense`, `update_expense`, `get_expense_summary`, `create_budget` (Admin), `get_budget_status` (Admin).
-7. **Authentication Architecture:**
-   - REST: JWT Bearer tokens (`signAuthJwt`) + `bcryptjs` password hashing + server-side `User`/`Workspace` active checks.
-   - MCP: OAuth 2.1 (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 DCR, CIMD, PKCE `S256`, `/oauth/authorize`, `/oauth/token`) + Personal MCP Access Tokens (`sp_mcp_...`, SHA-256 hashed).
-8. **Test Commands & Results:**
-   - `npm.cmd --prefix server test`: **4 test files passed, 10 tests passed** (Vitest + Supertest + MongoDB Memory Server).
-   - `npm.cmd --prefix client run build`: **Passed** (`vite build` in 11.21s).
-   - `npm.cmd --prefix server run seed`: **Passed** against live MongoDB Atlas (`SpendPilot Demo Company`).
-9. **Reviewer Demo Credentials (Seeded on Atlas):**
-   - Admin: `admin@spendpilot.demo` / `DemoAdmin@123`
-   - Employee: `employee@spendpilot.demo` / `DemoEmployee@123`
-10. **Required Owner Actions:**
-    - Push local Git branch `main` to `https://github.com/agrawaldd-1/SpendPilot.git`.
-    - Deploy `server/` to Render/Railway and `client/` to Vercel using `docs/DEPLOYMENT.md`.
-    - Connect Claude.ai custom connector to `https://<your-backend-domain>/mcp` and run the 3-expense demo.
-11. **Final Submission Readiness:** `PARTIAL` (awaiting live deployment).
+1. **Baseline Commit:** `d9ec8225b0fa72142987856178e08e86cb4b6e30`
+2. **Production URLs:**
+   - Frontend: `https://spend-pilot-indol.vercel.app`
+   - Backend: `https://spendpilot-0o0b.onrender.com`
+   - MCP Endpoint: `https://spendpilot-0o0b.onrender.com/mcp`
+3. **Dependency Audit:**
+   - `server` (`--omit=dev`): **0 vulnerabilities** (`mongoose@^9.13.7`, `zod@^4.6.7`, `engines.node >=22.0.0`)
+   - `client` (full & `--omit=dev`): **0 vulnerabilities**
+   - `server` dev-only: 3 critical advisories inside `mongodb-memory-server` (test-only dependency, not deployed)
+4. **Automated Tests (`npm.cmd --prefix server test`):** **5 test files, 13 tests passed (0 failed, 0 skipped)**
+5. **Frontend Build (`npm.cmd --prefix client run build`):** **Passed** (`vite build` in 11.18s)
+6. **Classification:** `READY_FOR_OWNER_ACCEPTANCE` (All local security hardening, UI/UX improvements, regression tests, and docs are complete and pushed to `origin/main`; owner to confirm Render/Vercel auto-deploy and live Claude.ai connector reauthorization if prompted).

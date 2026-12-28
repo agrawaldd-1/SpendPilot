@@ -1,19 +1,16 @@
 # SpendPilot — Project Status
 
 ## Current Phase
-Phase 11: Documentation & Final Verification Complete (Live Deployment Pending Owner Accounts)
+Phase 3 Complete — Security Hardening, UI/UX Polish, Regression Testing & Documentation Finalized
 
-## Completed Phases
-- [x] Phase 1: Project Initialization & MCP Feasibility (`@modelcontextprotocol/sdk` v1.32.3, OAuth 2.1 + Streamable HTTP)
-- [x] Phase 2: Database Models & Workspace Authentication (`Workspace`, `User`, `McpOAuthClient`, `McpOAuthCode`, `McpToken`)
-- [x] Phase 3: Expense Management, Approvals, Duplicate Detection, Idempotency & Audit Logging
-- [x] Phase 4: Authenticated MCP Business Tools (`spendpilot_health` + 8 business tools)
-- [x] Phase 5: Frontend Foundation & Design System (Tailwind v4, React Router, AuthContext, AppLayout)
-- [x] Phase 6: Expense & Approval UI (Listing, Filters, Create/Edit Modal, Detail + Audit Timeline, Approval Queue)
-- [x] Phase 7: Budgets, Dashboard, Reports (CSV Export) & Team Management
-- [x] Phase 8: Claude Integration Page & Idempotent Demo Seeding (verified on MongoDB Atlas)
-- [x] Phase 9: Automated Testing (`4 files, 10 tests passed`) & Frontend Production Build (`vite build` passed)
-- [x] Phase 11: Complete Documentation Suite (`docs/*`, `README.md`, `IMPLEMENTATION_REPORT.md`)
+## Completed
+- [x] Baseline verification & dependency vulnerability remediation (`0` production vulnerabilities on `server` and `client`)
+- [x] CORS origin allowlist, rate limiting, `no-store` headers, DB-aware `/health`
+- [x] OAuth 2.1 & MCP hardening (explicit JWT alg/iss/aud/scope, CSRF on `/oauth/authorize`, SSRF-safe CIMD allowlist, refresh token rotation & replay protection)
+- [x] Workspace isolation, cross-user idempotency protection, report query validation
+- [x] UI/UX polish (cold-start timeout & error recovery, session expiry handling, Refresh actions, accessibility)
+- [x] Expanded automated regression & mandatory acceptance suite (`5 files, 13 tests passed`)
+- [x] Updated documentation (`README.md`, `docs/*`, `IMPLEMENTATION_REPORT.md`)
 
-## Remaining Actions (Owner Required)
-- [ ] Phase 10: Deploy backend to Render/Railway and frontend to Vercel, then verify live Claude.ai custom connector.
+## Pending Owner Verification
+- [ ] Confirm Render & Vercel deploy updated `main` commit and verify live Claude.ai connector after OAuth hardening

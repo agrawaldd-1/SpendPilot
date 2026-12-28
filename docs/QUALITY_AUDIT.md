@@ -1,20 +1,10 @@
 # SpendPilot — Quality Audit Report
 
-## Evaluation Summary
-
 | Area | Assessment | Notes |
 | :--- | :--- | :--- |
-| **Assignment Compliance** | Strong (Local Verified; Live Deploy Pending) | Zero AI inference inside SpendPilot; official `@modelcontextprotocol/sdk` v1.32.3 Streamable HTTP + OAuth 2.1 implemented and tested. |
-| **Architecture & Code Quality** | Strong | Modular MERN monolith; shared services between REST and MCP; clean separation of routes, controllers, validators, models, and MCP layer. |
-| **Security** | Strong | JWT session auth, bcryptjs (12 rounds), OAuth 2.1 PKCE `S256` + DCR + Personal MCP Tokens (SHA-256 hashed), Helmet, Rate Limiting, integer minor units, CSV formula-injection neutralization, atomic `PENDING` transitions. |
-| **Financial Precision** | Verified | All amounts stored as integer paise (`amountMinor`, `limitMinor`), validated with `Number.isInteger`. |
-| **UI/UX** | Strong | Responsive layout, collapsible mobile sidebar, clear `Claude MCP` vs `Manual` badges, loading skeletons, confirmation dialogs, Recharts visualizations. |
-| **Live Deployment & Actual Claude E2E** | Pending Owner Action | Local Vitest + Supertest + `vite build` + MongoDB Atlas seeding all verified; Render/Vercel deployment and live Claude.ai connector test require owner's hosting & Claude accounts. |
-
-## Identified Findings & Resolutions
-1. **Windows PowerShell `npm.ps1` execution policy:** Resolved by invoking `npm.cmd` during local verification.
-2. **Vite bundle chunk size notice (`941 kB`):** Non-blocking build warning due to Recharts + Lucide icons; production build succeeded cleanly in 11.21s.
-3. **Live Claude.ai OAuth Callback Verification:** Tested programmatically in `tests/mcp.test.js` (DCR + PKCE `S256` + `/oauth/authorize` + `/oauth/token` + `/mcp`); live verification in Claude.ai requires public HTTPS deployment on Render/Railway.
-
-## Final Readiness Classification
-**PARTIAL** (All local code, database, automated tests, and production build are complete and verified; live Render/Vercel deployment and live Claude.ai connector verification await owner hosting credentials).
+| **Production Dependencies** | Verified Clean | Upgraded `mongoose` (`^9.13.7`) and `zod` (`^4.6.7`); `npm audit --omit=dev` reports **0 vulnerabilities** on both `server` and `client`. |
+| **HTTP & CORS Security** | Hardened | Replaced permissive CORS fallback with validated origin allowlist (`CLIENT_URL`, `PUBLIC_BASE_URL`, Claude MCP origins); added MCP `Origin` header validation, `/oauth` rate limiting, `no-store` headers, and DB-aware `/health` (`503` when disconnected). |
+| **OAuth 2.1 & MCP** | Hardened | Enforced explicit `HS256` + `issuer` + `audience` + `mcp:tools` scope; added CSRF cookie/token on `/oauth/authorize`; added trusted CIMD host allowlist (`MCP_TRUSTED_CIMD_HOSTS`) with redirect-block, IP-block, and 32KB cap; added refresh token `client_id` binding, rotation, and replay revocation. |
+| **Workspace & Financial Integrity** | Hardened | Scoped MCP audit activity for employees; enforced cross-user idempotency isolation and payload-mismatch checks; added Zod date validation on report/export endpoints; eliminated Mongoose 9 `new: true` deprecation warnings. |
+| **UI/UX & Accessibility** | Polished | Added Axios 25s timeout + cold-start/network error differentiation + session-expiry handling; removed hardcoded demo passwords from frontend/env examples; added Refresh buttons, `aria-label`s, and `Escape` key dialog/drawer closing. |
+| **Live Deployment & Re-verification** | Pending Push/Deploy | Local tests (5 files, 13 tests) and `vite build` pass. After pushing to `origin/main`, Render & Vercel auto-deploy and live Claude.ai connector smoke check should be confirmed by the owner. |
