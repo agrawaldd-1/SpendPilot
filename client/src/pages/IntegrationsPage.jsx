@@ -186,6 +186,28 @@ export function IntegrationsPage() {
             </li>
             <li>Sign in with your SpendPilot email and password to authorize access.</li>
           </ol>
+          <p className="text-xs text-[#64748B] pt-1">
+            Troubleshooting: If the backend was idle on a free tier, wait 20–30s on the first
+            request. If token validation was updated, disconnect and reconnect the connector in
+            Claude Settings.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+          <div className="p-4 rounded-lg bg-indigo-50/60 border border-indigo-100 text-xs space-y-1">
+            <div className="font-semibold text-[#0F172A]">What Claude Performs</div>
+            <p className="text-[#64748B]">
+              Natural-language parsing, category classification, and receipt field extraction using
+              your own Claude account.
+            </p>
+          </div>
+          <div className="p-4 rounded-lg bg-slate-50 border border-[#E2E8F0] text-xs space-y-1">
+            <div className="font-semibold text-[#0F172A]">What SpendPilot Performs</div>
+            <p className="text-[#64748B]">
+              OAuth 2.1 enforcement, Zod validation, integer-paise storage, human-only approvals, and
+              budget math with zero AI inference.
+            </p>
+          </div>
         </div>
       </div>
 
@@ -250,6 +272,7 @@ export function IntegrationsPage() {
                     <div className="font-medium text-[#0F172A]">{t.name}</div>
                     <div className="text-xs text-[#64748B]">
                       {t.tokenPrefix}•••• • {t.type} • Created {formatDateTime(t.createdAt)}
+                      {t.expiresAt ? ` • Expires ${formatDateTime(t.expiresAt)}` : ''}
                     </div>
                   </div>
                 </div>
@@ -258,6 +281,7 @@ export function IntegrationsPage() {
                   onClick={() => handleRevoke(t.id)}
                   className="p-1.5 text-slate-400 hover:text-[#DC2626] rounded hover:bg-red-50"
                   title="Revoke token"
+                  aria-label={`Revoke ${t.name}`}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

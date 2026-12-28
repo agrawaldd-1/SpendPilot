@@ -222,6 +222,7 @@ export function BudgetsPage() {
                       onClick={() => openEdit(b)}
                       className="p-1.5 text-slate-400 hover:text-[#4F46E5] rounded-md hover:bg-indigo-50"
                       title="Edit budget"
+                      aria-label={`Edit ${formatCategory(b.category)} budget`}
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
@@ -230,6 +231,7 @@ export function BudgetsPage() {
                       onClick={() => setDeleteTarget(b)}
                       className="p-1.5 text-slate-400 hover:text-[#DC2626] rounded-md hover:bg-red-50"
                       title="Delete budget"
+                      aria-label={`Delete ${formatCategory(b.category)} budget`}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
