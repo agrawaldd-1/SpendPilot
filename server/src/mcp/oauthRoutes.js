@@ -475,6 +475,7 @@ router.post('/oauth/token', express.urlencoded({ extended: false }), async (req,
       code_verifier,
       refresh_token,
       client_secret,
+      resource,
     } = req.body || {};
 
     if (client_secret) {
@@ -485,17 +486,56 @@ router.post('/oauth/token', express.urlencoded({ extended: false }), async (req,
     }
 
     const baseUrl = getBaseUrl(req);
+    if (resource && !isValidResourceUri(resource, baseUrl)) {
+      return res.status(400).json({
+        error: 'invalid_target',
+        error_description: 'Requested resource does not match this MCP server',
+      });
+    }
 
     if (grant_type === 'authorization_code') {
       if (!code || !redirect_uri || !client_id || !code_verifier) {
         return res.status(400).json({ error: 'invalid_request' });
       }
 
+      const codeHash = sha256(code);
+      const existingCode = await McpOAuthCode.findOne({
+        codeHash,
+        clientId: client_id,
+        redirectUri: redirect_uri,
+        usedAt: null,
+        expiresAt: { $gt: new Date() },
+      }).lean();
+
+      if (!existingCode) {
+        return res.status(400).json({
+          error: 'invalid_grant',
+          error_description: 'Invalid, replayed, or expired authorization code',
+        });
+      }
+
+      if (
+        resource &&
+        existingCode.resource &&
+        String(resource).replace(/\/+$/, '') !== String(existingCode.resource).replace(/\/+$/, '')
+      ) {
+        return res.status(400).json({
+          error: 'invalid_target',
+          error_description: 'Token resource does not match authorization code resource',
+        });
+      }
+
+      // Validate PKCE before consuming the authorization code
+      if (!verifyPkceS256(code_verifier, existingCode.codeChallenge)) {
+        return res.status(400).json({
+          error: 'invalid_grant',
+          error_description: 'PKCE verification failed',
+        });
+      }
+
       const codeDoc = await McpOAuthCode.findOneAndUpdate(
         {
-          codeHash: sha256(code),
-          clientId: client_id,
-          redirectUri: redirect_uri,
+          _id: existingCode._id,
           usedAt: null,
           expiresAt: { $gt: new Date() },
         },
@@ -506,20 +546,19 @@ router.post('/oauth/token', express.urlencoded({ extended: false }), async (req,
       if (!codeDoc) {
         return res.status(400).json({
           error: 'invalid_grant',
-          error_description: 'Invalid, replayed, or expired authorization code',
-        });
-      }
-
-      if (!verifyPkceS256(code_verifier, codeDoc.codeChallenge)) {
-        return res.status(400).json({
-          error: 'invalid_grant',
-          error_description: 'PKCE verification failed',
+          error_description: 'Authorization code already consumed',
         });
       }
 
       const user = await User.findById(codeDoc.userId).lean();
       const workspace = user ? await Workspace.findById(user.workspaceId).lean() : null;
-      if (!user || !user.isActive || !workspace || !workspace.isActive) {
+      if (
+        !user ||
+        !user.isActive ||
+        !workspace ||
+        !workspace.isActive ||
+        user.workspaceId.toString() !== codeDoc.workspaceId.toString()
+      ) {
         return res.status(403).json({ error: 'access_denied' });
       }
 
@@ -588,7 +627,13 @@ router.post('/oauth/token', express.urlencoded({ extended: false }), async (req,
 
       const user = await User.findById(tokenDoc.userId).lean();
       const workspace = user ? await Workspace.findById(user.workspaceId).lean() : null;
-      if (!user || !user.isActive || !workspace || !workspace.isActive) {
+      if (
+        !user ||
+        !user.isActive ||
+        !workspace ||
+        !workspace.isActive ||
+        user.workspaceId.toString() !== tokenDoc.workspaceId.toString()
+      ) {
         return res.status(403).json({ error: 'access_denied' });
       }
 
