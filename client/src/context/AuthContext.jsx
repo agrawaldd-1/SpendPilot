@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { api } from '../api/client';
 
 const AuthContext = createContext(null);
@@ -18,10 +19,12 @@ export function AuthProvider({ children }) {
       const res = await api.get('/auth/me');
       setUser(res.data.data.user);
       setWorkspace(res.data.data.workspace);
-    } catch {
-      localStorage.removeItem('spendpilot_token');
-      setUser(null);
-      setWorkspace(null);
+    } catch (err) {
+      if (err?.response?.status === 401 || err?.response?.status === 403) {
+        localStorage.removeItem('spendpilot_token');
+        setUser(null);
+        setWorkspace(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -30,6 +33,16 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     loadSession();
   }, [loadSession]);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      setUser(null);
+      setWorkspace(null);
+      toast.error('Your session expired. Please sign in again.');
+    };
+    window.addEventListener('spendpilot:session-expired', handleExpired);
+    return () => window.removeEventListener('spendpilot:session-expired', handleExpired);
+  }, []);
 
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
